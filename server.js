@@ -10,7 +10,8 @@ const path = require('path');
 
 const PORT = process.env.PORT || 8377;
 const ROOT = __dirname;
-const DATA_FILE = path.join(ROOT, 'data', 'messages.json');
+const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
+const DATA_FILE = path.join(DATA_DIR, 'messages.json');
 const INDEX_FILE = path.join(ROOT, 'public', 'index.html');
 
 function loadMessages() {
