@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HOUSE OF EVIL — BUILD YARD</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #0d0d10;
+    color: #e8e2d4;
+    font-family: Georgia, 'Times New Roman', serif;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 {
+    text-align: center;
+    color: #d4a017;
+    letter-spacing: 2px;
+    font-size: 1.6rem;
+    margin: 12px 0 4px;
+  }
+  .sub { text-align: center; color: #9a917e; margin: 0 0 20px; font-size: 0.95rem; }
+  .panel {
+    background: #17171c;
+    border: 1px solid #2c2c33;
+    border-radius: 4px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+  label { display: block; font-size: 0.9rem; color: #9a917e; margin-bottom: 4px; }
+  input[type="text"], select {
+    background: #0d0d10;
+    border: 1px solid #3a3a42;
+    border-radius: 4px;
+    color: #e8e2d4;
+    padding: 9px 10px;
+    font: inherit;
+  }
+  input[type="text"] { width: 180px; }
+  .swatches { display: flex; gap: 6px; padding-bottom: 4px; }
+  .swatch {
+    width: 30px; height: 30px;
+    border-radius: 4px;
+    border: 2px solid #3a3a42;
+    cursor: pointer;
+    padding: 0;
+  }
+  .swatch.selected { border-color: #e8e2d4; outline: 2px solid #d4a017; }
+  button.mode {
+    background: #2c2c33;
+    color: #e8e2d4;
+    border: 1px solid #3a3a42;
+    border-radius: 4px;
+    padding: 9px 16px;
+    font: inherit;
+    cursor: pointer;
+  }
+  button.mode.on { background: #c0392b; border-color: #c0392b; color: #fff; font-weight: bold; }
+  #status { min-height: 1.4em; font-size: 0.95rem; color: #d4a017; margin-top: 10px; }
+  #yard {
+    display: grid;
+    grid-template-columns: repeat(20, 1fr);
+    gap: 2px;
+    background: #17171c;
+    border: 1px solid #2c2c33;
+    border-radius: 4px;
+    padding: 8px;
+  }
+  .cell {
+    aspect-ratio: 1 / 1;
+    background: #101014;
+    border: 1px solid #232329;
+    border-radius: 2px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.55rem;
+    font-weight: bold;
+    color: #141414;
+    text-align: center;
+    overflow: hidden;
+    user-select: none;
+  }
+  .cell:hover { border-color: #d4a017; }
+  .cell.filled { border-color: rgba(0,0,0,0.55); }
+  .legend { color: #9a917e; font-size: 0.85rem; margin-top: 10px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>HOUSE OF EVIL — BUILD YARD</h1>
+  <p class="sub">One yard. Everybody builds on the same plot, because the pieces live on the server.</p>
+
+  <div class="panel">
+    <div class="row">
+      <div>
+        <label for="name">Your name</label>
+        <input type="text" id="name" maxlength="60" autocomplete="off">
+      </div>
+      <div>
+        <label for="type">Piece</label>
+        <select id="type">
+          <option value="BLOCK">BLOCK</option>
+          <option value="WALL">WALL</option>
+          <option value="DOOR">DOOR</option>
+          <option value="TV">TV</option>
+          <option value="SIGN">SIGN</option>
+          <option value="LIGHT">LIGHT</option>
+        </select>
+      </div>
+      <div>
+        <label>Colour</label>
+        <div class="swatches" id="swatches"></div>
+      </div>
+      <div>
+        <label>Mode</label>
+        <button type="button" class="mode" id="removeToggle">Remove: OFF</button>
+      </div>
+    </div>
+    <div id="status">Pick a piece, then click a cell in the yard to place it.</div>
+  </div>
+
+  <div id="yard"></div>
+  <p class="legend">BLK block · WAL wall · DOR door · TV · SGN sign · LGT light — hover a piece to see whose it is. You can only replace or remove your own pieces.</p>
+</div>
+
+<script>
+  var W = 20, H = 14;
+  var COLORS = ['#d4a017', '#c0392b', '#2471a3', '#1e8449', '#7d3c98', '#d6336c', '#e8e2d4', '#5d6d7e'];
+  var SHORT = { BLOCK: 'BLK', WALL: 'WAL', DOOR: 'DOR', TV: 'TV', SIGN: 'SGN', LIGHT: 'LGT' };
+
+  var yardEl = document.getElementById('yard');
+  var statusEl = document.getElementById('status');
+  var nameEl = document.getElementById('name');
+  var typeEl = document.getElementById('type');
+  var removeToggle = document.getElementById('removeToggle');
+
+  var selectedColor = COLORS[0];
+  var removeMode = false;
+  var pieces = [];
+
+  // Colour swatches
+  var swWrap = document.getElementById('swatches');
+  COLORS.forEach(function (c, i) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'swatch' + (i === 0 ? ' selected' : '');
+    b.style.background = c;
+    b.title = c;
+    b.addEventListener('click', function () {
+      selectedColor = c;
+      var all = swWrap.querySelectorAll('.swatch');
+      for (var j = 0; j < all.length; j++) all[j].classList.remove('selected');
+      b.classList.add('selected');
+    });
+    swWrap.appendChild(b);
+  });
+
+  removeToggle.addEventListener('click', function () {
+    removeMode = !removeMode;
+    removeToggle.textContent = removeMode ? 'Remove: ON' : 'Remove: OFF';
+    removeToggle.classList.toggle('on', removeMode);
+    statusEl.textContent = removeMode
+      ? 'Remove mode: click one of your own pieces to take it off the yard.'
+      : 'Pick a piece, then click a cell in the yard to place it.';
+  });
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function pieceAt(x, y) {
+    for (var i = 0; i < pieces.length; i++) {
+      if (pieces[i].x === x && pieces[i].y === y) return pieces[i];
+    }
+    return null;
+  }
+
+  function render() {
+    var html = '';
+    for (var y = 0; y < H; y++) {
+      for (var x = 0; x < W; x++) {
+        var p = pieceAt(x, y);
+        if (p) {
+          html += '<div class="cell filled" data-x="' + x + '" data-y="' + y + '" style="background:' +
+            esc(p.color) + '" title="' + esc(p.type) + ' — placed by ' + esc(p.name) + '">' +
+            esc(SHORT[p.type] || p.type) + '</div>';
+        } else {
+          html += '<div class="cell" data-x="' + x + '" data-y="' + y + '"></div>';
+        }
+      }
+    }
+    yardEl.innerHTML = html;
+  }
+
+  function refresh() {
+    fetch('/api/yard')
+      .then(function (r) { return r.json(); })
+      .then(function (list) { pieces = list; render(); })
+      .catch(function () { statusEl.textContent = 'Could not reach the yard. Retrying…'; });
+  }
+
+  yardEl.addEventListener('click', function (e) {
+    var cell = e.target;
+    if (!cell.classList || !cell.classList.contains('cell')) return;
+    var x = Number(cell.getAttribute('data-x'));
+    var y = Number(cell.getAttribute('data-y'));
+    var name = nameEl.value.trim();
+    if (!name) {
+      statusEl.textContent = 'Put your name in first — pieces carry the name of who placed them.';
+      nameEl.focus();
+      return;
+    }
+    if (removeMode) {
+      fetch('/api/yard/remove', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name, x: x, y: y })
+      }).then(function (r) {
+        return r.json().then(function (data) { return { ok: r.ok, data: data }; });
+      }).then(function (res) {
+        statusEl.textContent = res.ok
+          ? 'Removed your ' + res.data.type + ' from that cell.'
+          : (res.data.error || 'That piece is not yours to remove.');
+        refresh();
+      }).catch(function () { statusEl.textContent = 'Remove failed — the yard did not answer.'; });
+      return;
+    }
+    fetch('/api/yard/place', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name, type: typeEl.value, color: selectedColor, x: x, y: y })
+    }).then(function (r) {
+      return r.json().then(function (data) { return { ok: r.ok, data: data }; });
+    }).then(function (res) {
+      if (res.ok) {
+        statusEl.textContent = 'Placed your ' + res.data.type + ' at ' + x + ', ' + y + '.';
+      } else if (res.data.error && res.data.error.indexOf('taken') !== -1) {
+        statusEl.textContent = 'That cell is taken — ' + res.data.error;
+      } else {
+        statusEl.textContent = res.data.error || 'The yard did not take that piece.';
+      }
+      refresh();
+    }).catch(function () { statusEl.textContent = 'Place failed — the yard did not answer.'; });
+  });
+
+  refresh();
+  setInterval(refresh, 4000);
+</script>
+</body>
+</html>
